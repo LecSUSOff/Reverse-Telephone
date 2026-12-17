@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1033">
+  <meta name="description" content="Reverse Telephone — a chaotic party game where your voice gets flipped backward and your friends try to imitate it. No app, no server, just vibes.">
+  <title>Reverse Telephone 📞🔁</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Ambient background blobs -->
+  <div class="bg-blobs" aria-hidden="true">
+    <span class="blob blob-a"></span>
+    <span class="blob blob-b"></span>
+    <span class="blob blob-c"></span>
+  </div>
+
+  <!-- Confetti canvas for the reveal celebration -->
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <button class="logo-btn" id="logo-home-btn" type="button" aria-label="Back to lobby" title="Reverse Telephone">
+      <span class="logo-icon" aria-hidden="true">📞</span>
+      <span class="logo-text">Reverse <span class="logo-accent">Telephone</span></span>
+    </button>
+    <div class="topbar-right">
+      <div class="room-pill hidden" id="room-pill" title="Current room code">
+        <span class="room-pill-label">ROOM</span>
+        <span class="room-pill-code" id="room-pill-code">----</span>
+      </div>
+      <button class="icon-btn hidden" id="sound-toggle-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound effects on">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path class="sound-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          <line class="sound-muted" x1="23" y1="1" x2="1" y2="23"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="app" id="app">
+    <!-- ==================== LOBBY SCREEN ==================== -->
+    <section class="screen screen-active" id="screen-lobby">
+      <div class="hero">
+        <p class="eyebrow">The chaotic voice party game</p>
+        <h1 class="hero-title">
+          <span class="hero-word hero-word-a">Reverse</span>
+          <span class="hero-word hero-word-b">Telephone</span>
+        </h1>
+        <p class="hero-tagline">Say it. Flip it. Imitate it. <span class="hero-tagline-pop">Regret it.</span></p>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- Join/Create card -->
+        <div class="card card-main" id="lobby-card-join">
+          <div class="card-header">
+            <span class="card-step">1</span>
+            <h2 class="card-title">Get in here</h2>
+          </div>
+
+          <label class="field" for="name-input">
+            <span class="field-label">Your nickname</span>
+            <input class="input" id="name-input" type="text" maxlength="18" placeholder="e.g. DJ Backwards" autocomplete="nickname" spellcheck="false">
+          </label>
+
+          <div class="lobby-actions">
+            <button class="btn btn-primary btn-big" id="create-room-btn" type="button">
+              <span class="btn-icon" aria-hidden="true">✨</span>
+              <span class="btn-text">Create a room</span>
+            </button>
+
+            <div class="divider-or" role="separator" aria-label="or">
+              <span>or join one</span>
+            </div>
+
+            <div class="join-row">
+              <label class="field field-grow" for="room-code-input">
+                <span class="field-label">Room code</span>
+                <input class="input input-code" id="room-code-input" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false">
+              </label>
+              <button class="btn btn-secondary" id="join-room-btn" type="button">
+                <span class="btn-text">Join</span>
+                <span class="btn-icon" aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
+
+          <p class="micro-note">
+            <span class="micro-note-icon" aria-hidden="true">🔒</span>
+            Peer-to-peer. Your voice goes straight to your friends — no server stores it.
+          </p>
+        </div>
+
+        <!-- Room panel (shown after joining) -->
+        <div class="card card-room hidden" id="lobby-card-room">
+          <div class="card-header card-header-row">
+            <div class="card-header-left">
+              <span class="card-step card-step-live">2</span>
+              <h2 class="card-title">Your room</h2>
+            </div>
+            <div class="connection-badge" id="connection-badge">
+              <span class="connection-dot"></span>
+              <span class="connection-text" id="connection-text">Connecting...</span>
+            </div>
+          </div>
+
+          <div class="room-code-display">
+            <div class="room-code-block">
+              <p class="room-code-label">Room code</p>
+              <p class="room-code-value" id="room-code-value">----</p>
+            </div>
+            <button class="btn btn-secondary btn-copy" id="copy-invite-btn" type="button" title="Copy invite link">
+              <span class="btn-icon" aria-hidden="true">🔗</span>
+              <span class="btn-text" id="copy-invite-text">Copy invite link</span>
+            </button>
+          </div>
+
+          <div class="players-panel">
+            <div class="players-panel-header">
+              <h3 class="players-title">Players</h3>
+              <span class="players-count" id="players-count">0 / 8</span>
+            </div>
+            <ul class="players-list" id="players-list" aria-live="polite" aria-label="Players in room">
+              <!-- Player items injected by JS -->
+            </ul>
+            <p class="players-hint" id="players-hint">Waiting for players to join...</p>
+          </div>
+
+          <div class="lobby-room-actions">
+            <button class="btn btn-primary btn-big" id="start-game-btn" type="button" disabled>
+              <span class="btn-icon" aria-hidden="true">🎙️</span>
+              <span class="btn-text">Start the game</span>
+            </button>
+            <p class="host-note" id="host-note">Only the host can start the game.</p>
+            <button class="btn btn-ghost" id="leave-room-btn" type="button">Leave room</button>
+          </div>
+        </div>
+
+        <!-- How to play card -->
+        <div class="card card-how">
+          <div class="card-header">
+            <span class="card-step card-step-alt">?</span>
+            <h2 class="card-title">How it works</h2>
+          </div>
+          <ol class="how-list">
+            <li class="how-item">
+              <span class="how-emoji" aria-hidden="true">🎤</span>
+              <div>
+                <strong>Record a phrase</strong>
+                <p>Player 1 says something short and sweet (or weird).</p>
+              </div>
+            </li>
+            <li class="how-item">
+              <span class="how-emoji" aria-hidden="true">🔁</span>
+              <div>
+                <strong>We flip it backward</strong>
+                <p>The next player hears only the reversed audio.</p>
+              </div>
+            </li>
+            <li class="how-item">
+              <span class="how-emoji" aria-hidden="true">🤪</span>
+              <div>
+                <strong>Imitate the nonsense</strong>
+                <p>They record their best imitation. Then <em>that</em> gets reversed.</p>
+              </div>
+            </li>
+            <li class="how-item">
+              <span class="how-emoji" aria-hidden="true">🎉</span>
+              <div>
+                <strong>Hear the chaos</strong>
+                <p>Play the whole chain and discover how badly it mutated.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GAME / TURN SCREEN ==================== -->
+    <section class="screen" id="screen-game">
+      <div class="game-layout">
+        <div class="turn-header">
+          <p class="eyebrow" id="turn-eyebrow">Round in progress</p>
+          <h2 class="turn-title" id="turn-title">Player's turn</h2>
+          <p class="turn-subtitle" id="turn-subtitle">Get ready...</p>
+        </div>
+
+        <!-- Progress track -->
+        <div class="chain-progress" id="chain-progress" aria-label="Turn progress">
+          <!-- injected by JS -->
+        </div>
+
+        <!-- The main turn card -->
+        <div class="card card-turn" id="turn-card">
+          <!-- STATE: waiting for someone else -->
+          <div class="turn-state hidden" id="turn-state-waiting">
+            <div class="waiting-illustration" aria-hidden="true">
+              <span class="waiting-phone">📞</span>
+              <span class="waiting-sparkle waiting-sparkle-a">✨</span>
+              <span class="waiting-sparkle waiting-sparkle-b">🔊</span>
+              <span class="waiting-sparkle waiting-sparkle-c">✨</span>
+            </div>
+            <h3 class="waiting-title" id="waiting-title">Waiting for someone...</h3>
+            <p class="waiting-body" id="waiting-body">They're listening to some beautifully cursed audio right now.</p>
+            <div class="waiting-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+
+          <!-- STATE: your turn -->
+          <div class="turn-state hidden" id="turn-state-yours">
+            <!-- Step A: listen to reversed (hidden on turn 1) -->
+            <div class="listen-panel" id="listen-panel">
+              <div class="panel-badge panel-badge-pink">
+                <span aria-hidden="true">🔁</span> The reversed clip
+              </div>
+              <p class="listen-prompt" id="listen-prompt">Listen carefully. This is the previous player's recording... but backward. Imitate what you hear!</p>
+              <div class="listen-controls">
+                <button class="btn btn-secondary btn-play" id="play-reversed-btn" type="button">
+                  <span class="btn-icon" id="play-reversed-icon" aria-hidden="true">▶</span>
+                  <span class="btn-text" id="play-reversed-text">Play reversed clip</span>
+                </button>
+                <div class="replays-meter" id="replays-meter" aria-live="polite">
+                  <span class="replays-meter-label">Replays left:</span>
+                  <div class="replays-pips" id="replays-pips">
+                    <span class="pip pip-full"></span>
+                    <span class="pip pip-full"></span>
+                    <span class="pip pip-full"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="mini-wave" id="listen-wave" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+            </div>
+
+            <!-- Step B: record -->
+            <div class="record-panel" id="record-panel">
+              <div class="panel-badge panel-badge-yellow">
+                <span aria-hidden="true">🎙️</span> <span id="record-panel-label">Your turn to record</span>
+              </div>
+              <p class="record-prompt" id="record-prompt">Record a short phrase for the next player to mangle.</p>
+
+              <div class="recorder-visual">
+                <div class="countdown-ring-wrap">
+                  <svg class="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="countdown-ring-track" cx="60" cy="60" r="52"></circle>
+                    <circle class="countdown-ring-fill" id="countdown-ring-fill" cx="60" cy="60" r="52"></circle>
+                  </svg>
+                  <div class="countdown-ring-inner">
+                    <span class="countdown-seconds" id="countdown-seconds">5</span>
+                    <span class="countdown-unit">sec</span>
+                  </div>
+                </div>
+                <div class="waveform-wrap">
+                  <canvas class="waveform-canvas" id="waveform-canvas" width="600" height="160" aria-label="Live audio waveform"></canvas>
+                  <div class="waveform-idle" id="waveform-idle">
+                    <span class="waveform-idle-bar"></span>
+                    <span class="waveform-idle-bar"></span>
+                    <span class="waveform-idle-bar"></span>
+                    <span class="waveform-idle-bar"></span>
+                    <span class="waveform-idle-bar"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="record-status" id="record-status" aria-live="polite">
+                <span class="record-status-dot" id="record-status-dot"></span>
+                <span class="record-status-text" id="record-status-text">Ready when you are</span>
+              </div>
+
+              <div class="record-controls">
+                <button class="btn btn-record" id="record-btn" type="button">
+                  <span class="btn-record-inner">
+                    <span class="btn-icon" id="record-btn-icon" aria-hidden="true">●</span>
+                    <span class="btn-text" id="record-btn-text">Record</span>
+                  </span>
+                </button>
+                <button class="btn btn-secondary hidden" id="rerecord-btn" type="button">
+                  <span class="btn-icon" aria-hidden="true">↺</span>
+                  <span class="btn-text">Redo</span>
+                </button>
+                <button class="btn btn-primary hidden" id="submit-recording-btn" type="button">
+                  <span class="btn-icon" aria-hidden="true">🚀</span>
+                  <span class="btn-text" id="submit-recording-text">Send it!</span>
+                </button>
+              </div>
+
+              <div class="preview-row hidden" id="preview-row">
+                <button class="btn btn-ghost btn-small" id="preview-normal-btn" type="button">
+                  <span class="btn-icon" aria-hidden="true">▶</span>
+                  <span class="btn-text">Preview your take</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- STATE: submitted / processing -->
+          <div class="turn-state hidden" id="turn-state-done">
+            <div class="done-illustration" aria-hidden="true">🌀</div>
+            <h3 class="waiting-title" id="done-title">Flipping your audio...</h3>
+            <p class="waiting-body" id="done-body">Reversing your masterpiece. This takes a split second.</p>
+          </div>
+        </div>
+
+        <p class="game-footnote" id="game-footnote">
+          <span aria-hidden="true">💡</span> Tip: short, punchy phrases mutate the funniest.
+        </p>
+      </div>
+    </section>
+
+    <!-- ==================== REVEAL SCREEN ==================== -->
+    <section class="screen" id="screen-reveal">
+      <div class="reveal-layout">
+        <div class="reveal-header">
+          <p class="eyebrow">The moment of truth</p>
+          <h2 class="reveal-title">The <span class="reveal-title-accent">Unraveling</span></h2>
+          <p class="reveal-subtitle">Here's how your message mutated through the chain.</p>
+        </div>
+
+        <div class="reveal-actions-top">
+          <button class="btn btn-primary btn-big" id="play-chain-btn" type="button">
+            <span class="btn-icon" id="play-chain-icon" aria-hidden="true">▶</span>
+            <span class="btn-text" id="play-chain-text">Play the whole chain</span>
+          </button>
+          <p class="reveal-actions-note" id="play-chain-note">Plays every recording in order, start to finish.</p>
+        </div>
+
+        <div class="chain-list" id="chain-list" aria-label="The full chain">
+          <!-- Chain cards injected by JS -->
+        </div>
+
+        <div class="reveal-footer">
+          <button class="btn btn-primary btn-big" id="play-again-btn" type="button">
+            <span class="btn-icon" aria-hidden="true">🔄</span>
+            <span class="btn-text">Play again</span>
+          </button>
+          <button class="btn btn-ghost" id="back-to-lobby-btn" type="button">Back to lobby</button>
+          <p class="host-note" id="reveal-host-note">Only the host can start a new round.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast container -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Small hidden audio element used for playback (WAV blobs) -->
+  <audio id="audio-player" preload="auto"></audio>
+
+  <noscript>
+    <div class="noscript-banner">
+      This game needs JavaScript to run. Please enable it and reload.
+    </div>
+  </noscript>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>
