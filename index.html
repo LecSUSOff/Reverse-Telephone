@@ -29,8 +29,8 @@
       <span class="logo-text">Reverse <span class="logo-accent">Telephone</span></span>
     </button>
     <div class="topbar-right">
-      <div class="room-pill hidden" id="room-pill" title="Current room code">
-        <span class="room-pill-label">ROOM</span>
+      <div class="room-pill hidden" id="room-pill" title="Current lobby code">
+        <span class="room-pill-label">LOBBY</span>
         <span class="room-pill-code" id="room-pill-code">----</span>
       </div>
       <button class="icon-btn hidden" id="sound-toggle-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound effects on">
@@ -70,30 +70,19 @@
 
           <div class="lobby-actions">
             <button class="btn btn-primary btn-big" id="create-room-btn" type="button">
-              <span class="btn-icon" aria-hidden="true">✨</span>
-              <span class="btn-text">Create a room</span>
+              <span class="btn-icon" aria-hidden="true">📡</span>
+              <span class="btn-text">Join hotspot lobby</span>
             </button>
-
-            <div class="divider-or" role="separator" aria-label="or">
-              <span>or join one</span>
-            </div>
-
-            <div class="join-row">
-              <label class="field field-grow" for="room-code-input">
-                <span class="field-label">Room code</span>
-                <input class="input input-code" id="room-code-input" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false">
-              </label>
-              <button class="btn btn-secondary" id="join-room-btn" type="button">
-                <span class="btn-text">Join</span>
-                <span class="btn-icon" aria-hidden="true">→</span>
-              </button>
-            </div>
+            <p class="micro-note" id="hotspot-note" style="margin-top:14px;">
+              <span class="micro-note-icon" aria-hidden="true">📶</span>
+              Everyone on the same hotspot/Wi‑Fi gets the same lobby automatically. No room code needed.
+            </p>
           </div>
 
-          <p class="micro-note">
-            <span class="micro-note-icon" aria-hidden="true">🔒</span>
-            Peer-to-peer. Your voice goes straight to your friends — no server stores it.
-          </p>
+          <div class="hidden" aria-hidden="true">
+            <input id="room-code-input" type="text" maxlength="4" value="">
+            <button id="join-room-btn" type="button"></button>
+          </div>
         </div>
 
         <!-- Room panel (shown after joining) -->
@@ -101,7 +90,7 @@
           <div class="card-header card-header-row">
             <div class="card-header-left">
               <span class="card-step card-step-live">2</span>
-              <h2 class="card-title">Your room</h2>
+              <h2 class="card-title">Hotspot lobby</h2>
             </div>
             <div class="connection-badge" id="connection-badge">
               <span class="connection-dot"></span>

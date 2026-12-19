@@ -6,7 +6,7 @@
  * - Host-authoritative state with deterministic host election
  */
 
-import { joinRoom, selfId } from 'https://esm.sh/trystero@0.21.0/torrent';
+import { joinRoom, selfId } from 'https://esm.sh/trystero@0.21.0/mqtt';
 
 /* =========================================================
    CONSTANTS
@@ -20,8 +20,8 @@ const SAMPLE_RATE = 16000; // downsample target
 const CHUNK_SIZE = 16000; // bytes per WebRTC chunk
 const ROOM_CODE_LENGTH = 4;
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion
-// Fast local mode: BroadcastChannel only (same device/tabs). Set true to enable cross-device Trystero discovery.
-const ENABLE_TRYSTERO = false;
+// Cross-device discovery via Trystero. BroadcastChannel is also used for instant same-device tabs.
+const ENABLE_TRYSTERO = true;
 
 /* =========================================================
    UTILITIES
@@ -943,6 +943,7 @@ function joinGameRoom(code, name, { asHost = false } = {}) {
     });
     local.joined = true;
     local.isHost = false;
+    recomputeHostFlags();
   }
 
   // Handlers
@@ -2780,23 +2781,35 @@ function wireEvents() {
   });
 }
 
-function onCreateRoom() {
+async function onCreateRoom() {
   const name = sanitizeName(ui.nameInput.value);
   if (!name) {
     showToast('Pick a nickname first.', 'warn');
     ui.nameInput.focus();
     return;
   }
-  const code = randomRoomCode();
   ui.nameInput.value = name;
   saveName(name);
+
+  const btn = ui.createRoomBtn;
+  const oldHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="btn-icon" aria-hidden="true">📡</span><span class="btn-text">Finding hotspot lobby...</span>';
+
   try {
-    joinGameRoom(code, name, { asHost: true });
+    const code = await getHotspotRoomCode();
+    // If a room with this code already exists on this device (another tab), joining works via BC.
+    // We use "host" if nobody else is around; Trystero/BC presence will sort out actual host.
+    // Everyone joins the same hotspot lobby; host is elected automatically (lowest peer ID).
+    joinGameRoom(code, name, { asHost: false });
     setQueryRoom(code);
-    showToast(ENABLE_TRYSTERO ? `Room ${code} created. Share the link!` : `Room ${code} created (local mode). Open another tab and join with this code.`, 'success', 4200);
+    showToast(`Joined hotspot lobby (${code}).`, 'success', 3000);
   } catch (err) {
-    console.error('Create room failed:', err);
-    showToast(`Could not create room: ${err?.message || err}`, 'error', 5000);
+    console.error('Hotspot lobby failed:', err);
+    showToast(`Could not join hotspot lobby: ${err?.message || err}`, 'error', 5000);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = oldHtml;
   }
 }
 
@@ -2823,6 +2836,46 @@ function onJoinRoom() {
     console.error('Join room failed:', err);
     showToast(`Could not join room: ${err?.message || err}`, 'error', 5000);
   }
+}
+
+async function getHotspotRoomCode() {
+  // Allow manual override via URL (?room=CODE)
+  const fromUrl = getQueryRoom();
+  if (fromUrl && fromUrl.length === ROOM_CODE_LENGTH) return fromUrl;
+
+  // Same public IP => same lobby (works for devices sharing a hotspot/Wi-Fi)
+  const endpoints = [
+    'https://api.ipify.org?format=json',
+    'https://api64.ipify.org?format=json',
+  ];
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const ip = String(data.ip || '').trim();
+      if (ip) return hashToRoomCode(ip);
+    } catch (_) {
+      // try next
+    }
+  }
+  throw new Error('Could not detect hotspot network. Check your internet connection and try again.');
+}
+
+function hashToRoomCode(str) {
+  // Simple deterministic hash -> 4 letters
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let out = '';
+  let n = Math.abs(h >>> 0);
+  for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+    out += ROOM_CODE_CHARS[n % ROOM_CODE_CHARS.length];
+    n = Math.floor(n / ROOM_CODE_CHARS.length) + (str.charCodeAt(i % str.length) || 7) * 13 + i * 17;
+  }
+  return out;
 }
 
 async function onCopyInvite() {
