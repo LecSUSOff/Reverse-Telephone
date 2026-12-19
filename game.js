@@ -6,7 +6,7 @@
  * - Host-authoritative state with deterministic host election
  */
 
-import { joinRoom, selfId } from 'https://esm.sh/trystero@0.21.0/nostr';
+import { joinRoom, selfId } from 'https://esm.sh/trystero@0.21.0/mqtt';
 
 /* =========================================================
    CONSTANTS
@@ -608,6 +608,7 @@ let room = null;
 let roomCode = null;
 let myName = '';
 let myPeerId = selfId;
+let presenceTimer = null;
 
 const actions = {
   hello: null,      // peer -> host
@@ -703,7 +704,37 @@ function createChunkedAction(actionName) {
   return [send, onReceive];
 }
 
+function stopPresenceLoop() {
+  if (presenceTimer) {
+    clearInterval(presenceTimer);
+    presenceTimer = null;
+  }
+}
+
+function startPresenceLoop(asHost) {
+  stopPresenceLoop();
+  const announce = () => {
+    if (!room) return;
+    try {
+      if (asHost) {
+        // Host periodically broadcasts sync so late joiners catch up
+        if (state && state.roomCode) broadcastSync();
+      } else {
+        // Guest periodically announces until we're in sync / to keep presence fresh
+        if (actions.hello) actions.hello({ name: myName });
+      }
+    } catch (_) {}
+  };
+  // Initial burst
+  announce();
+  setTimeout(announce, 500);
+  setTimeout(announce, 1500);
+  setTimeout(announce, 3000);
+  presenceTimer = setInterval(announce, 4000);
+}
+
 function leaveRoom() {
+  stopPresenceLoop();
   try {
     if (room) room.leave();
   } catch (_) {}
@@ -844,18 +875,13 @@ function joinGameRoom(code, name, { asHost = false } = {}) {
     }
   });
 
-  // Announce self after a short moment (for guests)
+  // Announce self / keepalive
+  startPresenceLoop(asHost);
+
   if (!asHost) {
-    // Send hello a few times to improve reliability
-    const announce = () => {
-      try { sendHello({ name: myName }); } catch (_) {}
-    };
-    announce();
-    setTimeout(announce, 600);
-    setTimeout(announce, 1500);
     setConnectionStatus('waiting', 'Joining room...');
   } else {
-    setConnectionStatus('connected', 'Room created');
+    setConnectionStatus('connected', 'Room created. Waiting for players...');
   }
 
   // Show room UI
