@@ -859,8 +859,8 @@ function joinGameRoom(code, name, { asHost = false } = {}) {
   }
 
   // Show room UI
-  enterLobbyRoomMode();
   renderAll();
+  showScreen('lobby');
 }
 
 function getPeerCount() {
