@@ -609,6 +609,8 @@ let roomCode = null;
 let myName = '';
 let myPeerId = selfId;
 let presenceTimer = null;
+let bc = null;
+let bcPeers = new Set();
 
 const actions = {
   hello: null,      // peer -> host
@@ -733,8 +735,118 @@ function startPresenceLoop(asHost) {
   presenceTimer = setInterval(announce, 4000);
 }
 
+function closeBroadcastChannel() {
+  if (bc) {
+    try { bc.close(); } catch (_) {}
+  }
+  bc = null;
+  bcPeers = new Set();
+}
+
+function setupBroadcastChannel(code) {
+  closeBroadcastChannel();
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    bc = new BroadcastChannel('rt-room-' + code);
+  } catch (_) {
+    bc = null;
+    return;
+  }
+
+  bc.onmessage = (ev) => {
+    const msg = ev.data;
+    if (!msg || msg.roomCode !== code || msg.from === myPeerId) return;
+    const peerId = msg.from;
+
+    // Simulate peer discovery
+    if (!bcPeers.has(peerId)) {
+      bcPeers.add(peerId);
+      // Treat as peer join
+      setConnectionStatus('connected', `Connected (${getPeerCount() + bcPeers.size + 1} in room)`);
+      if (isHost()) {
+        broadcastSync();
+      } else {
+        try { actions.hello({ name: myName }); } catch (_) {}
+      }
+      renderAll();
+    }
+
+    handleIncomingAction(msg.action, msg.payload, peerId);
+  };
+
+  // Announce presence
+  bcPost({ action: '__presence__', payload: { name: myName } });
+}
+
+function bcPost(message) {
+  if (!bc) return;
+  try {
+    bc.postMessage({
+      roomCode,
+      from: myPeerId,
+      action: message.action,
+      payload: message.payload,
+    });
+  } catch (_) {}
+}
+
+function handleIncomingAction(action, payload, peerId) {
+  // Dispatch to the same handlers used by Trystero
+  switch (action) {
+    case '__presence__':
+      if (isHost()) {
+        const name = sanitizeName(payload && payload.name);
+        if (name) {
+          upsertPlayer(peerId, name, true);
+          broadcastSync();
+          sendChainAudioToPeer(peerId);
+        }
+      } else {
+        try { actions.hello({ name: myName }); } catch (_) {}
+      }
+      break;
+    case 'hello':
+      if (!isHost()) return;
+      {
+        const name = sanitizeName(payload && payload.name);
+        if (!name) return;
+        upsertPlayer(peerId, name, true);
+        broadcastSync();
+        sendChainAudioToPeer(peerId);
+      }
+      break;
+    case 'sync':
+      if (payload) applySync(payload);
+      break;
+    case 'submit':
+      if (!isHost()) return;
+      if (payload && payload.meta && payload.buffer) {
+        handleSubmitFromPeer(peerId, payload.meta, payload.buffer);
+      }
+      break;
+    case 'chain':
+      if (payload && payload.meta && payload.buffer) {
+        handleChainAudio(payload.meta, payload.buffer);
+      }
+      break;
+    case 'bye':
+      if (isHost()) {
+        markPlayerDisconnected(peerId);
+        bcPeers.delete(peerId);
+        maybeSkipDisconnectedTurn();
+        broadcastSync();
+        renderAll();
+      }
+      break;
+    default:
+      break;
+  }
+}
+
 function leaveRoom() {
   stopPresenceLoop();
+  try { if (bc) bcPost({ action: 'bye', payload: { id: myPeerId } }); } catch (_) {}
+  closeBroadcastChannel();
   try {
     if (room) room.leave();
   } catch (_) {}
@@ -764,12 +876,27 @@ function joinGameRoom(code, name, { asHost = false } = {}) {
   const [sendPlayAgain, onPlayAgain] = room.makeAction('again');
   const [sendLeaving, onLeaving] = room.makeAction('bye');
 
-  actions.hello = sendHello;
-  actions.sync = sendSync;
-  actions.submit = sendSubmit;
-  actions.chainAudio = sendChainAudio;
-  actions.playAgain = sendPlayAgain;
-  actions.leaving = sendLeaving;
+  // Wrap sends to also mirror over BroadcastChannel (same-device fallback)
+  const wrapSend = (name, fn) => (payload, target) => {
+    const r = fn(payload, target);
+    // Mirror to BC (only when broadcasting / no specific target, or always for simplicity)
+    if (!target) bcPost({ action: name, payload });
+    else bcPost({ action: name, payload, target });
+    return r;
+  };
+  const wrapChunkSend = (name, fn) => (payload, target) => {
+    const r = fn(payload, target);
+    if (!target) bcPost({ action: name, payload });
+    else bcPost({ action: name, payload, target });
+    return r;
+  };
+
+  actions.hello = wrapSend('hello', sendHello);
+  actions.sync = wrapSend('sync', sendSync);
+  actions.submit = wrapChunkSend('submit', sendSubmit);
+  actions.chainAudio = wrapChunkSend('chain', sendChainAudio);
+  actions.playAgain = wrapSend('again', sendPlayAgain);
+  actions.leaving = wrapSend('bye', sendLeaving);
 
   // Local player setup
   local.playerId = myPeerId;
@@ -874,6 +1001,9 @@ function joinGameRoom(code, name, { asHost = false } = {}) {
       renderAll();
     }
   });
+
+  // Same-device fallback transport
+  setupBroadcastChannel(roomCode);
 
   // Announce self / keepalive
   startPresenceLoop(asHost);
