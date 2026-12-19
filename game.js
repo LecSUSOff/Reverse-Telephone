@@ -20,6 +20,8 @@ const SAMPLE_RATE = 16000; // downsample target
 const CHUNK_SIZE = 16000; // bytes per WebRTC chunk
 const ROOM_CODE_LENGTH = 4;
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion
+// Fast local mode: BroadcastChannel only (same device/tabs). Set true to enable cross-device Trystero discovery.
+const ENABLE_TRYSTERO = false;
 
 /* =========================================================
    UTILITIES
@@ -856,25 +858,40 @@ function leaveRoom() {
 }
 
 function joinGameRoom(code, name, { asHost = false } = {}) {
-  if (typeof joinRoom !== 'function') {
-    throw new Error('Networking library failed to load. Please refresh the page.');
-  }
   leaveRoom();
 
   roomCode = normalizeRoomCode(code);
   myName = sanitizeName(name);
-  myPeerId = selfId || myPeerId;
+  myPeerId = selfId || myPeerId || ('local-' + uid());
 
-  // Trystero config. Nostr strategy works well for static sites.
-  room = joinRoom({ appId: APP_ID }, roomCode);
+  // Wire actions (Trystero optional for fast local mode)
+  let sendHello = () => {};
+  let onHello = () => {};
+  let sendSync = () => {};
+  let onSync = () => {};
+  let sendSubmit = () => {};
+  let onSubmit = () => {};
+  let sendChainAudio = () => {};
+  let onChainAudio = () => {};
+  let sendPlayAgain = () => {};
+  let onPlayAgain = () => {};
+  let sendLeaving = () => {};
+  let onLeaving = () => {};
 
-  // Wire actions
-  const [sendHello, onHello] = room.makeAction('hello');
-  const [sendSync, onSync] = room.makeAction('sync');
-  const [sendSubmit, onSubmit] = createChunkedAction('submit');
-  const [sendChainAudio, onChainAudio] = createChunkedAction('chain');
-  const [sendPlayAgain, onPlayAgain] = room.makeAction('again');
-  const [sendLeaving, onLeaving] = room.makeAction('bye');
+  if (ENABLE_TRYSTERO) {
+    if (typeof joinRoom !== 'function') {
+      throw new Error('Networking library failed to load. Please refresh the page.');
+    }
+    // Trystero config.
+    room = joinRoom({ appId: APP_ID }, roomCode);
+
+    [sendHello, onHello] = room.makeAction('hello');
+    [sendSync, onSync] = room.makeAction('sync');
+    [sendSubmit, onSubmit] = createChunkedAction('submit');
+    [sendChainAudio, onChainAudio] = createChunkedAction('chain');
+    [sendPlayAgain, onPlayAgain] = room.makeAction('again');
+    [sendLeaving, onLeaving] = room.makeAction('bye');
+  }
 
   // Wrap sends to also mirror over BroadcastChannel (same-device fallback)
   const wrapSend = (name, fn) => (payload, target) => {
@@ -969,38 +986,40 @@ function joinGameRoom(code, name, { asHost = false } = {}) {
     broadcastSync();
   });
 
-  room.onPeerJoin((peerId) => {
-    console.log('[room] peer joined', peerId);
-    setConnectionStatus('connected', `Connected (${getPeerCount() + 1} in room)`);
-    if (isHost()) {
-      // Host will wait for hello, but also send sync proactively
-      broadcastSync();
-    } else {
-      // As guest, announce ourselves to host/peers
-      sendHello({ name: myName });
-    }
-    renderAll();
-  });
+  if (room) {
+    room.onPeerJoin((peerId) => {
+      console.log('[room] peer joined', peerId);
+      setConnectionStatus('connected', `Connected (${getPeerCount() + 1} in room)`);
+      if (isHost()) {
+        // Host will wait for hello, but also send sync proactively
+        broadcastSync();
+      } else {
+        // As guest, announce ourselves to host/peers
+        sendHello({ name: myName });
+      }
+      renderAll();
+    });
 
-  room.onPeerLeave((peerId) => {
-    console.log('[room] peer left', peerId);
-    setConnectionStatus(
-      getPeerCount() > 0 ? 'connected' : 'waiting',
-      getPeerCount() > 0 ? `Connected (${getPeerCount() + 1} in room)` : 'Waiting for players...'
-    );
-    if (isHost()) {
-      markPlayerDisconnected(peerId);
-      // If the game is running and it was this player's turn, skip them
-      maybeSkipDisconnectedTurn();
-      broadcastSync();
-      renderAll();
-    } else {
-      // If host left, lowest-id election will make someone else host.
-      // We need to re-evaluate.
-      handlePossibleHostMigration();
-      renderAll();
-    }
-  });
+    room.onPeerLeave((peerId) => {
+      console.log('[room] peer left', peerId);
+      setConnectionStatus(
+        getPeerCount() > 0 ? 'connected' : 'waiting',
+        getPeerCount() > 0 ? `Connected (${getPeerCount() + 1} in room)` : 'Waiting for players...'
+      );
+      if (isHost()) {
+        markPlayerDisconnected(peerId);
+        // If the game is running and it was this player's turn, skip them
+        maybeSkipDisconnectedTurn();
+        broadcastSync();
+        renderAll();
+      } else {
+        // If host left, lowest-id election will make someone else host.
+        // We need to re-evaluate.
+        handlePossibleHostMigration();
+        renderAll();
+      }
+    });
+  }
 
   // Same-device fallback transport
   setupBroadcastChannel(roomCode);
@@ -1008,7 +1027,9 @@ function joinGameRoom(code, name, { asHost = false } = {}) {
   // Announce self / keepalive
   startPresenceLoop(asHost);
 
-  if (!asHost) {
+  if (!ENABLE_TRYSTERO) {
+    setConnectionStatus('connected', 'Local mode (same device). Open another tab to join.');
+  } else if (!asHost) {
     setConnectionStatus('waiting', 'Joining room...');
   } else {
     setConnectionStatus('connected', 'Room created. Waiting for players...');
@@ -2772,7 +2793,7 @@ function onCreateRoom() {
   try {
     joinGameRoom(code, name, { asHost: true });
     setQueryRoom(code);
-    showToast(`Room ${code} created. Share the link!`, 'success');
+    showToast(ENABLE_TRYSTERO ? `Room ${code} created. Share the link!` : `Room ${code} created (local mode). Open another tab and join with this code.`, 'success', 4200);
   } catch (err) {
     console.error('Create room failed:', err);
     showToast(`Could not create room: ${err?.message || err}`, 'error', 5000);
