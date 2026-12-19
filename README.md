@@ -13,7 +13,7 @@ Built with **pure HTML, CSS, and vanilla JavaScript (ES Modules)** — no build 
 
 ## Tech
 
-- **Networking:** [Trystero](https://github.com/dmotz/trystero) (WebRTC) over the Nostr strategy — peer-to-peer, no backend.
+- **Networking:** [Trystero](https://github.com/dmotz/trystero) (WebRTC) over the Nostr strategy (pinned CDN import) — peer-to-peer, no backend.
 - **Audio:** Web Audio API (`MediaRecorder`, `AudioContext`, `OfflineAudioContext`) with downsampling to 16 kHz mono and 16-bit PCM WAV encoding for broad browser support (including iOS Safari).
 - **Hosting:** Static files only. Works on GitHub Pages out of the box.
 

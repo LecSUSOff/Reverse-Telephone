@@ -6,7 +6,7 @@
  * - Host-authoritative state with deterministic host election
  */
 
-import { joinRoom, selfId } from 'https://esm.sh/trystero/nostr';
+import { joinRoom, selfId } from 'https://esm.sh/trystero@0.21.0/nostr';
 
 /* =========================================================
    CONSTANTS
