@@ -713,11 +713,14 @@ function leaveRoom() {
 }
 
 function joinGameRoom(code, name, { asHost = false } = {}) {
+  if (typeof joinRoom !== 'function') {
+    throw new Error('Networking library failed to load. Please refresh the page.');
+  }
   leaveRoom();
 
   roomCode = normalizeRoomCode(code);
   myName = sanitizeName(name);
-  myPeerId = selfId;
+  myPeerId = selfId || myPeerId;
 
   // Trystero config. Nostr strategy works well for static sites.
   room = joinRoom({ appId: APP_ID }, roomCode);
@@ -2610,9 +2613,14 @@ function onCreateRoom() {
   const code = randomRoomCode();
   ui.nameInput.value = name;
   saveName(name);
-  setQueryRoom(code);
-  joinGameRoom(code, name, { asHost: true });
-  showToast(`Room ${code} created. Share the link!`, 'success');
+  try {
+    joinGameRoom(code, name, { asHost: true });
+    setQueryRoom(code);
+    showToast(`Room ${code} created. Share the link!`, 'success');
+  } catch (err) {
+    console.error('Create room failed:', err);
+    showToast(`Could not create room: ${err?.message || err}`, 'error', 5000);
+  }
 }
 
 function onJoinRoom() {
@@ -2630,9 +2638,14 @@ function onJoinRoom() {
   }
   ui.nameInput.value = name;
   saveName(name);
-  setQueryRoom(code);
-  joinGameRoom(code, name, { asHost: false });
-  showToast(`Joining room ${code}...`, 'info');
+  try {
+    joinGameRoom(code, name, { asHost: false });
+    setQueryRoom(code);
+    showToast(`Joining room ${code}...`, 'info');
+  } catch (err) {
+    console.error('Join room failed:', err);
+    showToast(`Could not join room: ${err?.message || err}`, 'error', 5000);
+  }
 }
 
 async function onCopyInvite() {

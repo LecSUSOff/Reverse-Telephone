@@ -361,5 +361,30 @@
   </noscript>
 
   <script type="module" src="game.js"></script>
+  <script>
+    // Surface module load failures (e.g. CDN import issues) so the UI isn't silently broken.
+    window.addEventListener('error', function (e) {
+      var msg = (e && e.message) ? e.message : 'Unknown script error';
+      var box = document.getElementById('toast-container');
+      if (box) {
+        var el = document.createElement('div');
+        el.className = 'toast toast-error toast-show';
+        el.textContent = 'Error: ' + msg;
+        box.appendChild(el);
+      }
+      console.error('Page error:', e && e.error ? e.error : e);
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var msg = (e && e.reason && e.reason.message) ? e.reason.message : String(e && e.reason || 'Unhandled error');
+      var box = document.getElementById('toast-container');
+      if (box) {
+        var el = document.createElement('div');
+        el.className = 'toast toast-error toast-show';
+        el.textContent = 'Error: ' + msg;
+        box.appendChild(el);
+      }
+      console.error('Unhandled rejection:', e && e.reason ? e.reason : e);
+    });
+  </script>
 </body>
 </html>
